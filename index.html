@@ -284,6 +284,12 @@
       .cover-arrow:hover { border-color: var(--gold); color: var(--gold-deep); }
       .cover-arrow.prev { left: 6px; } .cover-arrow.next { right: 6px; }
       @media (max-width: 719px) { .cover-arrow { display: none; } }
+      /* On phones the services stack in their proper order — no sideways row */
+      @media (max-width: 719px) {
+        .cover { flex-direction: column; overflow-x: visible; scroll-snap-type: none; padding: 8px 24px 0; }
+        .svc-card, .svc-card.is-center { flex: none; width: 100%; transform: none; opacity: 1; box-shadow: 0 14px 34px rgba(42,33,24,.10); }
+      }
+      .cover-empty { text-align: center; color: var(--grey); margin: 10px 0 0; }
 
       /* ---------- Dark booking composition ---------- */
       .dark-sec {
@@ -309,8 +315,7 @@
         padding: 20px; color: var(--ivory);
         box-shadow: 0 30px 60px rgba(0,0,0,.45);
       }
-      .glass.tilt-l { transform: rotate(-2deg); }
-      .glass.tilt-r { transform: rotate(2deg); }
+      .glass.tilt-l, .glass.tilt-r { transform: none; }
       .glass .g-ph { border-radius: 12px; overflow: hidden; height: 118px; margin-bottom: 14px; }
       .glass .g-ph img { width: 100%; height: 100%; object-fit: cover; }
       .glass .g-name { font-family: var(--serif); font-size: 1.25rem; font-weight: 600; margin: 0; }
@@ -637,6 +642,7 @@
               </div>
             </article>
           </div>
+          <p class="cover-empty hidden" id="coverEmpty" role="status">No service matches that search — try “cut”, “colour”, “balayage” or “treatments”.</p>
           <button class="cover-arrow prev" id="coverPrev" type="button" aria-label="Previous service">‹</button>
           <button class="cover-arrow next" id="coverNext" type="button" aria-label="Next service">›</button>
         </div>
@@ -651,25 +657,26 @@
             <p>Pick a service, a day and a time. You will get a booking reference straight away — keep it for your visit.</p>
           </div>
 
-          <div class="comp" aria-hidden="true">
+          <div class="comp">
             <div class="glass tilt-l">
               <div class="g-ph"><img src="assets/svc-cut.jpg" alt="" loading="lazy" /></div>
               <p class="g-name">Jairo Delgado</p>
               <p class="g-sub">Owner &amp; stylist</p>
               <p class="caps" style="margin:16px 0 4px">Services</p>
-              <button class="opt-row" type="button" data-book-service="Cut &amp; Styling" tabindex="-1">Cut &amp; Styling <span class="switch on"></span></button>
-              <button class="opt-row" type="button" data-book-service="Colour" tabindex="-1">Colour <span class="switch"></span></button>
-              <button class="opt-row" type="button" data-book-service="Balayage" tabindex="-1">Balayage <span class="switch"></span></button>
-              <a class="btn btn-gold btn-sm" href="#book-form" tabindex="-1">Book now</a>
+              <button class="opt-row" type="button" data-book-service="Cut &amp; Styling">Cut &amp; Styling <span class="switch" aria-hidden="true"></span></button>
+              <button class="opt-row" type="button" data-book-service="Colour">Colour <span class="switch" aria-hidden="true"></span></button>
+              <button class="opt-row" type="button" data-book-service="Balayage">Balayage <span class="switch" aria-hidden="true"></span></button>
+              <button class="opt-row" type="button" data-book-service="Treatments">Treatments <span class="switch" aria-hidden="true"></span></button>
+              <a class="btn btn-gold btn-sm" href="#book-form">Book now</a>
             </div>
             <div class="comp-portrait"><img src="assets/hero.jpg" alt="" loading="lazy" /></div>
             <div class="glass tilt-r">
               <div class="g-ph"><img src="assets/updo.webp" alt="" loading="lazy" /></div>
               <p class="caps" style="margin:2px 0 6px">Your appointment</p>
-              <div class="fake-input"><b>Name</b>Your full name</div>
-              <div class="fake-input"><b>Service</b>Choose a service</div>
-              <div class="fake-input"><b>Day &amp; time</b>Pick what suits you</div>
-              <a class="btn btn-gold btn-sm" href="#book-form" tabindex="-1">Book now</a>
+              <div class="fake-input"><b>Name</b><span id="pvName">Your full name</span></div>
+              <div class="fake-input"><b>Service</b><span id="pvService">Choose a service</span></div>
+              <div class="fake-input"><b>Day &amp; time</b><span id="pvWhen">Pick what suits you</span></div>
+              <a class="btn btn-gold btn-sm" href="#book-form">Book now</a>
             </div>
           </div>
 
@@ -1008,6 +1015,7 @@
         });
       }
       function digits(s) { return String(s || "").replace(/\D/g, ""); }
+      function phoneKey(s) { var d = digits(s); return d.length > 10 ? d.slice(d.length - 10) : d; }
       function fmtDay(d) {
         return d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
       }
@@ -1024,7 +1032,10 @@
       function goSlide(n) {
         curSlide = (n + slides.length) % slides.length;
         slides.forEach(function (s, i) { s.classList.toggle("on", i === curSlide); });
-        dots.forEach(function (d, i) { d.classList.toggle("on", i === curSlide); });
+        dots.forEach(function (d, i) {
+          d.classList.toggle("on", i === curSlide);
+          d.setAttribute("aria-selected", i === curSlide ? "true" : "false");
+        });
       }
       function startAuto() {
         if (reduced || slides.length < 2) return;
@@ -1099,10 +1110,14 @@
       });
       function filterCards(q) {
         q = q.trim().toLowerCase();
+        var visible = 0;
         cards.forEach(function (c) {
           var name = (c.getAttribute("data-name") || "").replace(/&amp;/g, "&");
-          c.style.display = (!q || name.indexOf(q) !== -1) ? "" : "none";
+          var show = !q || name.indexOf(q) !== -1;
+          c.style.display = show ? "" : "none";
+          if (show) visible++;
         });
+        $("#coverEmpty").classList.toggle("hidden", visible > 0);
         coverCenter();
       }
       searchInput.addEventListener("input", function () { filterCards(searchInput.value); });
@@ -1111,6 +1126,21 @@
       var sel = { service: null, day: null, dayLabel: "", time: null };
       var serviceChips = $("#serviceChips"), dayChips = $("#dayChips"), timeChips = $("#timeChips");
 
+      /* Keep the Book section's service menu and appointment preview in step
+         with the booking form — one selection, shown the same way everywhere. */
+      function syncMenu() {
+        $all(".opt-row[data-book-service]").forEach(function (r) {
+          var sw = r.querySelector(".switch");
+          if (sw) sw.classList.toggle("on", r.getAttribute("data-book-service") === sel.service);
+        });
+      }
+      function updatePreview() {
+        var pvS = $("#pvService"), pvW = $("#pvWhen"), pvN = $("#pvName");
+        if (pvS) pvS.textContent = sel.service || "Choose a service";
+        if (pvW) pvW.textContent = sel.dayLabel ? (sel.time ? sel.dayLabel + " · " + sel.time : sel.dayLabel) : "Pick what suits you";
+        if (pvN) { var nm = $("#bkName").value.trim(); pvN.textContent = nm || "Your full name"; }
+      }
+
       SERVICES.forEach(function (name) {
         var b = document.createElement("button");
         b.type = "button"; b.className = "chip"; b.textContent = name;
@@ -1118,6 +1148,7 @@
           sel.service = name;
           $all(".chip", serviceChips).forEach(function (c) { c.classList.toggle("sel", c === b); });
           $("#toStep2").disabled = false;
+          syncMenu(); updatePreview();
         });
         serviceChips.appendChild(b);
       });
@@ -1137,7 +1168,7 @@
               sel.day = date; sel.dayLabel = fmtDay(date); sel.time = null;
               $all(".chip", dayChips).forEach(function (c) { c.classList.toggle("sel", c === btn); });
               $("#toStep3").disabled = false;
-              buildTimes();
+              buildTimes(); updatePreview();
             });
           })(d, b);
           dayChips.appendChild(b);
@@ -1157,14 +1188,19 @@
         if (!sel.day) return;
         $("#timeHint").textContent = "Times for " + sel.dayLabel + ".";
         var taken = takenTimes(dayKey(sel.day));
+        var isToday = dayKey(sel.day) === dayKey(new Date());
+        var nowH = new Date().getHours();
         TIMES.forEach(function (t) {
           var b = document.createElement("button");
           b.type = "button"; b.className = "chip"; b.textContent = t;
           if (taken[t]) { b.disabled = true; b.title = "Already booked"; }
+          var hr = (parseInt(t, 10) % 12) + (/PM/.test(t) ? 12 : 0);
+          if (isToday && hr <= nowH) { b.disabled = true; b.title = "That time has already passed today"; }
           b.addEventListener("click", function () {
             sel.time = t;
             $all(".chip", timeChips).forEach(function (c) { c.classList.toggle("sel", c === b); });
             $("#toStep4").disabled = false;
+            updatePreview();
           });
           timeChips.appendChild(b);
         });
@@ -1203,8 +1239,10 @@
           $("#toStep2").disabled = !sel.service;
           document.getElementById("book-form").scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
           showPane(1);
+          syncMenu(); updatePreview();
         });
       });
+      $("#bkName").addEventListener("input", updatePreview);
 
       function makeRef() {
         var chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", out = "";
@@ -1240,6 +1278,7 @@
         $("#bookMsg").className = "msg";
         timeChips.innerHTML = "";
         showPane(1);
+        syncMenu(); updatePreview();
       });
 
       /* ---------- My Appointments ---------- */
@@ -1267,14 +1306,14 @@
       }
       $("#lookupForm").addEventListener("submit", function (e) {
         e.preventDefault();
-        var want = digits($("#lookupPhone").value);
+        var want = phoneKey($("#lookupPhone").value);
         var box = $("#lookupResults");
         box.innerHTML = "";
         if (want.length < 7) {
           box.innerHTML = '<div class="empty" style="margin-top:20px">Enter the phone number you booked with.</div>';
           return;
         }
-        var mine = bookings.filter(function (b) { return digits(b.phone) === want; });
+        var mine = bookings.filter(function (b) { return phoneKey(b.phone) === want; });
         if (!mine.length) {
           box.innerHTML = '<div class="empty" style="margin-top:20px">No appointments found for that number yet. Bookings you make on this page will show here.</div>';
           return;
